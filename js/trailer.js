@@ -11,9 +11,9 @@ const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.170.0/+esm";
 const ADDONS = "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/";
 // same-origin models (meshopt geometry + WebP textures: EXT_meshopt_compression, EXT_texture_webp);
 // more URLs per part are tried in order if one fails
-const BODY = ["models/body.web.glb"];
+const BODY = ["models/body.web.glb?v=4"];
 const ROOF = ["models/roof-split.web.glb"];
-const BYTES = { body: 822652, roof: 674524 };   // fallback when a response has no Content-Length
+const BYTES = { body: 821516, roof: 674524 };   // fallback when a response has no Content-Length
 
 const root = document.getElementById("tw");
 const section = document.getElementById("trailer");
