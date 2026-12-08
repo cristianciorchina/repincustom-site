@@ -1,5 +1,6 @@
 // Page motion. Exactly three effects, plus the quiet .rv fade/rise (used alone in #quiet):
-//   1. #sound: one pinned strip moved sideways by vertical scroll (wide screens only).
+//   1. #sound: one pinned strip moved sideways by vertical scroll (desktop with a mouse/trackpad only: PIN_MQ,
+//      the same query as the .strip.is-pinned rules in site.css; tablets and phones keep the 2-/1-column grid).
 //   2. #stealth, #light: "lights on" — photos start dark and brighten as they reach mid-screen.
 //   3. #fibre: before/after sliders (interactive, see js/compare.js; not scroll-driven).
 // Phones (< 768 px): no pin; lights-on is a short one-time fade-up (not scrubbed) as each photo comes in.
@@ -15,6 +16,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const at = new URLSearchParams(location.search).get('at');
 const jumpTo = at && document.getElementById(at);
 const animate = !reduced && !jumpTo; // reveals only when motion is welcome
+const PIN_MQ = matchMedia('(min-width:1024px) and (hover:hover) and (pointer:fine)');
 
 // One smoothing layer only: Lenis on the GSAP ticker, ScrollTrigger updated from Lenis.
 // Scrubbed tweens use scrub:true under Lenis (a numeric scrub would smooth a second time
@@ -58,10 +60,10 @@ function setupEffects() {
   }
 
   fx = gsap.context(() => {
-    // 1. Pinned strip, #sound only.
+    // 1. Pinned strip, #sound only, desktop with a fine pointer only (768–1023 and touch: the plain grid).
     const strip = document.querySelector('#sound .strip');
     const track = strip && strip.querySelector('.strip-track');
-    if (track) {
+    if (track && PIN_MQ.matches) {
       strip.classList.add('is-pinned');
       // Lazy images far to the right would load and decode mid-scrub: start them early.
       const imgs = track.querySelectorAll('img');
@@ -107,15 +109,20 @@ if (animate) {
 }
 
 let lastW = innerWidth, rt;
+function rebuild() {
+  lastW = innerWidth;
+  setupEffects();
+  ScrollTrigger.refresh();
+}
 addEventListener('resize', () => {
   clearTimeout(rt);
-  rt = setTimeout(() => {
-    if (innerWidth === lastW) return;
-    lastW = innerWidth;
-    setupEffects();
-    ScrollTrigger.refresh();
-  }, 250);
+  rt = setTimeout(() => { if (innerWidth !== lastW) rebuild(); }, 250);
 });
+// The pin query can flip without a width change (a mouse plugged into a tablet); the shared timer
+// means a resize across 1024 px still rebuilds once.
+const onPinMQ = () => { clearTimeout(rt); rt = setTimeout(rebuild, 250); };
+if (PIN_MQ.addEventListener) PIN_MQ.addEventListener('change', onPinMQ);
+else PIN_MQ.addListener(onPinMQ);
 
 // ?at=: jump once on load, again after late reflows (fonts) only while the visitor has not scrolled away.
 let jumpedTo = -1;

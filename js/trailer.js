@@ -1,5 +1,7 @@
-// Trailer widget: the 3D camping trailer in a framed stage.
-// Drag to orbit (with inertia), idle auto-rotate, tap a part (or its dot or button) to open it.
+// Trailer widget: the 3D camping trailer standing on the page (no frame; the floor fades into the page).
+// Drag to orbit (with inertia), idle auto-rotate until the first touch, tap a part (or its dot or chip) to open it
+// (one part at a time). Zoom: two-finger pinch (touch), Ctrl/⌘ + wheel or trackpad pinch, the +/− buttons, + / − keys;
+// plain wheel always scrolls the page. «Исходный вид» resets. One-time hints (rotate, then zoom) per visit.
 // three.js loads only when #trailer comes within one viewport.
 // Check hooks: ?open=nose|kitchen|tent&t=0..1 opens that part at once (any ?open= value stops auto-rotate
 // and scrolls the stage into view; ?open=0 gives the still default view); ?gl=0 forces the poster;
@@ -11,9 +13,30 @@ const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.170.0/+esm";
 const ADDONS = "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/";
 // same-origin models (meshopt geometry + WebP textures: EXT_meshopt_compression, EXT_texture_webp);
 // more URLs per part are tried in order if one fails
-const BODY = ["models/body.web.glb?v=4"];
-const ROOF = ["models/roof-split.web.glb"];
-const BYTES = { body: 821516, roof: 674524 };   // fallback when a response has no Content-Length
+const BODY = ["models/body.web.glb?v=7"];
+const ROOF = ["models/roof-split.web.glb?v=3"];
+const BYTES = { body: 468688, roof: 331900 };   // fallback when a response has no Content-Length
+
+// ---------- tuning: the values that wait for the v2 model (light, part shots, dots, phone fit, zoom limits)
+const TUNE = {
+  // camera shots: [azimuth deg, elevation deg, distance x size, target lift, target z shift x size]
+  free: [-38, 14, 1.25, 0.0, 0],
+  shots: { nose: [-24, 20, 1.3, 0.1, 0.22], kitchen: [66, 14, 1.75, 0.04, 0], tent: [-138, 12, 2.15, 0.18, 0] },
+  // node each part's hotspot dot sits on
+  anchors: { nose: "nose_lid", kitchen: "crate_tall", tent: "tent_base_a" },
+  // «Вживую: …» the gallery photo of each part (img/<file>-sm.webp), and its word
+  live: { nose: ["trailer-storage", "ящик"], kitchen: ["trailer-kitchen-out", "кухня"], tent: ["trailer-tent", "палатка"] },
+  // camera fit (x size): wide stages; narrower than `fitAspect` keeps the horizontal extent; portrait (phones)
+  // pulls in so the default view fills ~75–80% of the stage width (checked over a full idle turn with extent())
+  fitWide: 0.92, fitAspect: 1.35, fitPortrait: 1.24,
+  // camera distance limits, x size (the model's half-diagonal is 0.5): the camera never enters the trailer
+  zoom: [0.75, 2.6], zoomStep: 1.25,
+  // the one-time nudge that shows rotation: degrees one way and back, seconds
+  nudge: [25, 1.2],
+  // light: one warm key spotlight + brass rim; floor = a radial pool fading into the page (radius x size)
+  light: { exposure: 1.05, env: 0.55, key: 38, keyPos: [1.6, 3.2, 1.8], rim: 0.9, hemi: 0.35,
+    floor: 0x1a1b1d, floorFade: [0.12, 0.46], pool: 0.045, poolR: 1.6, shadowBias: -0.0004 },
+};
 
 const root = document.getElementById("tw");
 const section = document.getElementById("trailer");
@@ -53,9 +76,10 @@ function init() {
 
   // ?open=…: bring the stage into view once motion.js has done its own jump (and again once the model is in)
   const focusStage = () => {
-    const r = stage.getBoundingClientRect(), ctrl = $(".tw-ctrl");
-    const h = r.height + (ctrl ? ctrl.offsetHeight + 16 : 0);
-    const y = Math.max(0, r.top + scrollY - Math.max(0, (innerHeight - h) / 2));
+    // stage + chips (below it on phones, beside it on desktop), centred in the viewport
+    const r = stage.getBoundingClientRect(), ctrl = $(".tw-ctrl"), c = ctrl ? ctrl.getBoundingClientRect() : r;
+    const top = Math.min(r.top, c.top), h = Math.max(r.bottom, c.bottom) - top;
+    const y = Math.max(0, top + scrollY - Math.max(0, (innerHeight - h) / 2));
     const lenis = window.__motion && window.__motion.lenis;
     if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else scrollTo(0, y);
   };
@@ -98,9 +122,10 @@ function whenReady() {
 
 async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
   const { canvas, stage, loadEl, btns, dots, openId, openT, noGL, onReady } = ui;
-  const root = canvas.closest(".tw");
+  const root = canvas.closest(".tw"), $q = (sel) => root.querySelector(sel);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const BG = 0x111214, BRASS = 0xc2a46b;
+  const fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const BG = 0x111214, BRASS = 0xc2a46b, L = TUNE.light;
   // start-up runs in steps a frame apart (renderer, environment, models, tent, shaders, textures),
   // so no single task holds the page while it scrolls past
   const nextFrame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
@@ -146,7 +171,7 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = L.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
@@ -157,15 +182,21 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose(); if (old) old.dispose();
   }
-  scene.environmentIntensity = 0.55;
-  const key = new THREE.SpotLight(0xfff1dc, 38, 0, 0.55, 0.6, 2);
-  key.position.set(1.6, 3.2, 1.8); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004;
+  scene.environmentIntensity = L.env;
+  const key = new THREE.SpotLight(0xfff1dc, L.key, 0, 0.55, 0.6, 2);
+  key.position.set(...L.keyPos); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = L.shadowBias;
   scene.add(key, key.target);
-  const rim = new THREE.DirectionalLight(BRASS, 0.9); rim.position.set(-2.5, 1.2, -2.5); scene.add(rim);
-  scene.add(new THREE.HemisphereLight(0xcfc6b3, 0x0b0b0c, 0.35));
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.92 }));
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.6, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.045, depthWrite: false }));
+  const rim = new THREE.DirectionalLight(BRASS, L.rim); rim.position.set(-2.5, 1.2, -2.5); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xcfc6b3, 0x0b0b0c, L.hemi));
+  // floor: a lit disc whose alpha fades radially to nothing, so no horizon or edge marks where the stage ends
+  // (unit radius, scaled to the model once it is in: floorFade = [solid to, gone at] x size)
+  const fade = document.createElement("canvas"); fade.width = fade.height = 256;
+  { const g = fade.getContext("2d"), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128), a = L.floorFade[0] / L.floorFade[1];
+    for (let i = 0; i <= 8; i++) { const u = i / 8, k = 1 - u * u * (3 - 2 * u); gr.addColorStop(a + (1 - a) * u, `rgb(${Math.round(k * 255)},${Math.round(k * 255)},${Math.round(k * 255)})`); }
+    gr.addColorStop(0, "#fff"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 96), new THREE.MeshStandardMaterial({ color: L.floor, roughness: 0.92, transparent: true, alphaMap: new THREE.CanvasTexture(fade), depthWrite: false }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.renderOrder = -1; scene.add(floor);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(L.poolR, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: L.pool, alphaMap: floor.material.alphaMap, depthWrite: false }));   // soft-edged pool
   pool.rotation.x = -Math.PI / 2; pool.position.y = 0.002; scene.add(pool);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
 
@@ -193,25 +224,23 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const ease0 = (t) => t * t * (3 - 2 * t);
   const ramp01 = (t, a, b) => ease0(clamp01((t - a) / (b - a)));
-  // camera shots: [azimuth deg, elevation deg, distance x size, target lift, target z shift x size]
-  // shots[0] pulled in (the stage is shorter than the old full-screen view): 1.25 x fit = 1.15 x size on wide stages
-  const FREE = [-38, 14, 1.25, 0.0, 0];
+  const FREE = TUNE.free;   // the free (default) view; part shots are in TUNE.shots
   const PARTS = [
-    { id: "nose", words: "ящик", shot: [-24, 20, 1.3, 0.1, 0.22], face: [0, 0.4, 1], anchor: "nose_lid",
+    { id: "nose", words: "ящик", shot: TUNE.shots.nose, face: [0, 0.4, 1], anchor: TUNE.anchors.nose,
       pick: ["nose_lid", "box_back", "box_floor", "nose_shell"],
-      apply(t, n) { n.nose_lid.rotation.x = THREE.MathUtils.degToRad(-95) * ease0(t); } },
-    { id: "kitchen", words: "кухню", shot: [66, 14, 1.75, 0.04, 0], face: "side", anchor: "crate_tall",
+      apply(t, n) { n.nose_lid.rotation.x = THREE.MathUtils.degToRad(-(n.openDeg || 95)) * ease0(t); } },
+    { id: "kitchen", words: "кухню", shot: TUNE.shots.kitchen, face: "side", anchor: TUNE.anchors.kitchen,
       pick: ["kitchen_door", "kitchen_table", "kitchen_slide", "kitchen_shelf_back", "crate_tall", "crate_top", "crate_low", "stove_case", "kitchen_front_back"],
       apply(t, n, side) {
         n.kitchen_door.rotation.y = -side * THREE.MathUtils.degToRad(100) * ease0(clamp01(t * 1.6));
         n.kitchen_table.rotation.z = -side * THREE.MathUtils.degToRad(90) * ease0(clamp01(t * 1.6 - 0.25));
         n.kitchen_slide.position.x = n.slideHome + side * 0.24 * ease0(clamp01(t * 1.8 - 0.8));
       } },
-    { id: "tent", words: "палатку", shot: [-138, 12, 2.15, 0.18, 0], face: null, anchor: "tent_base_a",
+    { id: "tent", words: "палатку", shot: TUNE.shots.tent, face: null, anchor: TUNE.anchors.tent,
       pick: ["tent_cover", "tent_base_a", "tent_cabin", "tent_annex", "tent_flap"],
       apply(t, n) {
         const c = n.tent_cover, k1 = ramp01(t, 0, 0.25);                     // cover comes off
-        c.position.copy(n.coverHome); c.position.y += k1 * 0.5; c.position.x += k1 * 0.3;
+        c.position.copy(n.coverHome).addScaledVector(n.coverMove, k1);
         c.visible = k1 < 0.999; c.traverse((o) => { if (o.material) { o.material.transparent = k1 > 0; o.material.opacity = 1 - k1; } });
         n.tent_flap.rotation.z = -Math.PI * (1 - ramp01(t, 0.2, 0.5));        // second half of the base flips out
         n.tent_flap.visible = t > 0.15; n.tent_base_a.visible = t > 0.12;
@@ -291,7 +320,7 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
   async function buildTent(roof) {   // in a few steps, a frame apart (fabric textures and cloth are the heavy parts)
     const cover = roof.getObjectByName("tent_cover"); if (!cover) return;
     const cb = new THREE.Box3().setFromObject(cover);
-    const W = Math.max((cb.max.x - cb.min.x) * 1.25, 1.05), L = (cb.max.z - cb.min.z) * 1.05;   // real tent: ~1.2 x 2.4 m open
+    const W = Math.max(Math.min((cb.max.x - cb.min.x) * 1.25, 1.2), 1.05), L = (cb.max.z - cb.min.z) * 1.05;   // real tent: ~1.2 x 2.4 m open
     const baseY = cb.min.y + 0.02, BT = 0.045;
     const M = (map, rough = 0.95) => new THREE.MeshStandardMaterial({ map, roughness: rough, side: THREE.DoubleSide });
     const olive = M(fabric("#a2a68c", 7, true));
@@ -384,6 +413,51 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     for (const g of [flap, cabin, annex, ladder]) g.visible = false;
   }
 
+  // v2: the open cloth tent comes inside the roof file (node "tent_open", built in Blender); it is moved out of the
+  // roof, given the page's canvas weave, and split into three pivots the tent part animates: the base unfolds out
+  // over the door side, the fabric rises from the base, the ladder slides down
+  function setupTentV2(root) {
+    const fab = { canvas_olive_b: ["#8f9469", 7, true], canvas_olive_dark_b: ["#6b7054", 11, false], canvas_fly_brown_b: ["#5e3326", 3, true] };
+    const made = {};
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      const out = ms.map((m) => {
+        const f = m && fab[m.name]; if (!f) return m;
+        if (!made[m.name]) { made[m.name] = new THREE.MeshStandardMaterial({ map: fabric(f[0], f[1], f[2]), roughness: m.name === "canvas_fly_brown_b" ? 0.8 : 0.95, side: THREE.DoubleSide }); made[m.name].name = m.name; }
+        return made[m.name];
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
+    });
+    scene.attach(root); root.name = "tent"; root.updateMatrixWorld(true);
+    const bx = (o) => { const b = new THREE.Box3().setFromObject(o); return [root.worldToLocal(b.min.clone()), root.worldToLocal(b.max.clone())]; };
+    const pivot = (name, at, kids) => {
+      const g = new THREE.Group(); g.name = name; g.position.copy(at); root.add(g); g.updateMatrixWorld(true);
+      for (const k of kids) g.attach(k);
+      return g;
+    };
+    const base = root.getObjectByName("tent_open_base"), ladder = root.getObjectByName("tent_open_ladder");
+    const rest = root.children.filter((o) => o !== base && o !== ladder);
+    const [b0, b1] = bx(base), [l0, l1] = bx(ladder);
+    const c0 = new THREE.Vector3(b1.x, (b0.y + b1.y) / 2, (b0.z + b1.z) / 2);                         // kitchen-side edge of the base
+    pivot("tent_base_a", c0, [base]);
+    pivot("tent_cabin", new THREE.Vector3((b0.x + b1.x) / 2, b1.y, (b0.z + b1.z) / 2), rest);          // base top
+    pivot("tent_ladder", new THREE.Vector3((l0.x + l1.x) / 2, l1.y, (l0.z + l1.z) / 2), [ladder]);     // ladder top
+    const P = PARTS[2];
+    P.pick = ["tent_cover", "tent_base_a", "tent_cabin"];
+    P.apply = (t, n) => {
+      const c = n.tent_cover, k1 = ramp01(t, 0, 0.25);                     // cover comes off
+      c.position.copy(n.coverHome).addScaledVector(n.coverMove, k1);
+      c.visible = k1 < 0.999; c.traverse((o) => { if (o.material) { o.material.transparent = k1 > 0; o.material.opacity = 1 - k1; } });
+      const k2 = ramp01(t, 0.12, 0.45);                                      // base unfolds over the side
+      n.tent_base_a.visible = t > 0.12; n.tent_base_a.scale.x = 0.5 + 0.5 * k2;
+      const k3 = ramp01(t, 0.45, 0.8);                                       // canvas rises
+      n.tent_cabin.visible = k3 > 0; n.tent_cabin.scale.y = Math.max(0.02, k3);
+      const k4 = ramp01(t, 0.6, 0.85);                                       // ladder slides down
+      n.tent_ladder.visible = k4 > 0; n.tent_ladder.scale.y = Math.max(0.02, k4);
+    };
+  }
+
   const load = (urls, part) => urls.slice(1).reduce((p, u) => p.catch(() => fetchGLB(u, part)), fetchGLB(urls[0], part));
   async function build([b, r]) {
     const body = b.scene, roof = r.scene;
@@ -420,30 +494,38 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     const W = (x, y, z) => body.localToWorld(new THREE.Vector3(x, y, z));
     const frontZ = W(0, 0, 0.506).z, rearZ = W(0, 0, -0.37).z, topY = W(0, 0.626, 0).y;
     const bodyW = (W(0.235, 0, 0).x - W(-0.235, 0, 0).x);
-    roof.rotation.y = Math.PI / 2;
-    const rs = new THREE.Box3().setFromObject(roof).getSize(new THREE.Vector3());
-    roof.scale.set((frontZ - rearZ) / rs.z, 1, bodyW / rs.x);   // after the 90° turn, local x runs along world z
-    roof.scale.y = roof.scale.z;
-    const rb = new THREE.Box3().setFromObject(roof);
-    roof.position.set(-(rb.min.x + rb.max.x) / 2, topY - rb.min.y + 0.005, (rearZ + frontZ) / 2 - (rb.min.z + rb.max.z) / 2);
+    const roofV2 = !!roof.getObjectByName("roof_v2");   // v2 roof: built in the body's own frame, so it takes the body's transform
+    if (roofV2) { roof.position.copy(body.position); roof.quaternion.copy(body.quaternion); roof.scale.copy(body.scale); }
+    else {
+      roof.rotation.y = Math.PI / 2;
+      const rs = new THREE.Box3().setFromObject(roof).getSize(new THREE.Vector3());
+      roof.scale.set((frontZ - rearZ) / rs.z, 1, bodyW / rs.x);   // after the 90° turn, local x runs along world z
+      roof.scale.y = roof.scale.z;
+      const rb = new THREE.Box3().setFromObject(roof);
+      roof.position.set(-(rb.min.x + rb.max.x) / 2, topY - rb.min.y + 0.005, (rearZ + frontZ) / 2 - (rb.min.z + rb.max.z) / 2);
+    }
     scene.add(roof);
     roof.updateMatrixWorld(true);
     await nextFrame(); if (dead) return;
-    await buildTent(roof);
+    const tentV2 = roof.getObjectByName("tent_open");
+    if (tentV2) setupTentV2(tentV2); else await buildTent(roof);
     await nextFrame(); if (dead) return;
     for (const P of PARTS) {
       for (const nm of [...P.pick, P.anchor]) P.nodes[nm] = scene.getObjectByName(nm);
       P.ok = P.pick.every((nm) => P.nodes[nm]) && !!P.nodes[P.anchor];
     }
+    PARTS[0].nodes.openDeg = roofV2 ? 160 : 95;   // v2 lid is hinged at the top of the front slope and swings up to vertical
     const kp = PARTS[1].nodes;
     if (kp.kitchen_slide) { kp.slideHome = kp.kitchen_slide.position.x; S.side = Math.sign(kp.kitchen_door.position.x) || 1; }
     const tp = PARTS[2].nodes;
-    if (tp.tent_cover) { tp.coverHome = tp.tent_cover.position.clone(); tp.tent_ladder = scene.getObjectByName("tent_ladder");
+    if (tp.tent_cover) { tp.coverHome = tp.tent_cover.position.clone();   // cover lifts off: up and toward the rear (v2: in roof-local units)
+      tp.coverMove = roofV2 ? new THREE.Vector3(0, 0.40 / k, -0.24 / k) : new THREE.Vector3(0.3, 0.5, 0); tp.tent_ladder = scene.getObjectByName("tent_ladder");
       tp.tent_cover.traverse((o) => { if (o.material) o.material = o.material.clone(); }); }
     S.body = body; S.roof = roof;
     const all = new THREE.Box3().setFromObject(body).union(new THREE.Box3().setFromObject(roof));
     all.getCenter(S.center); S.size = all.getSize(new THREE.Vector3()).length();
     key.target.position.copy(S.center);
+    floor.scale.setScalar(S.size * L.floorFade[1]); floor.position.set(S.center.x, 0, S.center.z);
     for (const P of PARTS) { if (!P.ok) { if (P.btn) P.btn.hidden = true; if (P.dot) P.dot.hidden = true; } }
     // ?open=…&t=… for checks: that part at t, camera on its shot, no auto-rotate
     const P0 = PARTS.find((P) => P.id === openId && P.ok);
@@ -461,67 +543,148 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     S.ready = true;
     loadEl.textContent = "Загружаем прицеп… 100%";
     root.classList.add("is-ready");
+    stage.tabIndex = 0;
     lastInput = performance.now();
-    wake();
+    wake(); syncTools();
     onReady();
+    maybeHint();
   }
 
   // ---------- camera: current values ease toward the goal; drag moves both
-  const cam = { az: FREE[0], el: FREE[1], dist: FREE[2], lift: FREE[3], zoff: FREE[4] };
+  // zoom is a factor on top of the shot's distance: d = size * dist * zoom * fit, clamped to TUNE.zoom x size
+  const cam = { az: FREE[0], el: FREE[1], dist: FREE[2], lift: FREE[3], zoff: FREE[4], zoom: 1 };
   const goal = { ...cam };
   const EL_MIN = 6, EL_MAX = 28;
-  const order = [];                 // open parts, most recent last (the camera follows the last one)
-  let noAuto = false, lastInput = performance.now(), vel = 0, spin = 0;
+  const order = [];                 // the open part (one at a time; the camera follows it)
+  // noAuto: ?open= stills; took: the visitor has touched the model, so the idle spin stops (until «Исходный вид»);
+  // turned: the view differs from the default by the visitor's hand (shows the reset button)
+  let noAuto = false, took = false, turned = false, lastInput = performance.now(), vel = 0, spin = 0;
   const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
   function aimAt(s) {
     goal.az = cam.az + wrap180(s[0] - cam.az); goal.el = s[1]; goal.dist = s[2]; goal.lift = s[3]; goal.zoff = s[4];
   }
   function free() { goal.el = FREE[1]; goal.dist = FREE[2]; goal.lift = FREE[3]; goal.zoff = FREE[4]; }
+  const zLim = () => {
+    const k = goal.dist * fit;
+    return [Math.min(1, TUNE.zoom[0] / k), Math.max(1, TUNE.zoom[1] / k)];
+  };
+  function setZoom(z) {
+    const [lo, hi] = zLim();
+    goal.zoom = Math.max(lo, Math.min(hi, z));
+    syncTools();
+  }
+  const touched = () => { took = true; nudgeStop(); hideHint("rotate"); };
 
-  // ---------- open / close parts
+  // ---------- open / close parts (one at a time)
   function toggle(P) {
     if (!S.ready || !P.ok) return;
     P.frozen = false;
-    P.want = P.want ? 0 : 1;
-    const i = order.indexOf(P); if (i >= 0) order.splice(i, 1);
-    if (P.want) order.push(P);
-    const top = order[order.length - 1];
-    if (top) aimAt(top.shot); else free();
-    noAuto = false; poke(); syncUI();
+    const open = !P.want;
+    for (const Q of PARTS) if (Q !== P && Q.want) { Q.want = 0; Q.frozen = false; }
+    P.want = open ? 1 : 0;
+    order.length = 0;
+    if (open) { order.push(P); aimAt(P.shot); } else free();
+    goal.zoom = 1;                   // each shot is framed on purpose
+    noAuto = false; touched(); poke(); syncUI();
   }
+  const live = $q(".tw-live"), liveImg = live && live.querySelector("img"), liveN = live && live.querySelector(".tw-live-n");
   function syncUI() {
     for (const P of PARTS) {
-      const open = !!P.want, verb = open ? "Закрыть" : "Открыть";
-      if (P.btn) {
-        P.btn.setAttribute("aria-pressed", String(open));
-        const v = P.btn.querySelector(".tw-btn-v"); if (v) v.textContent = verb;
-      }
-      if (P.dot) { P.dot.setAttribute("aria-pressed", String(open)); P.dot.setAttribute("aria-label", verb + " " + P.words); }
+      const open = !!P.want, label = (open ? "Закрыть " : "Открыть ") + P.words;
+      if (P.btn) { P.btn.setAttribute("aria-pressed", String(open)); P.btn.setAttribute("aria-label", label); }
+      if (P.dot) { P.dot.setAttribute("aria-pressed", String(open)); P.dot.setAttribute("aria-label", label); if (fine) P.dot.title = label; }
     }
+    // «Вживую: …» the real photo of the open part
+    const P = order[0], L2 = P && TUNE.live[P.id];
+    if (live) {
+      live.hidden = !L2;
+      if (L2) {
+        live.href = `img/${L2[0]}.webp`; live.dataset.photo = L2[0];
+        if (!liveImg.src.endsWith(`img/${L2[0]}-sm.webp`)) liveImg.src = `img/${L2[0]}-sm.webp`;
+        liveN.textContent = L2[1];
+      }
+    }
+    syncTools();
   }
+  if (live) live.addEventListener("click", (e) => {
+    const name = live.dataset.photo, lb = window.__lightbox;
+    const img = name && [...document.querySelectorAll("#trailer .trailer-gallery img")].find((i) => (i.currentSrc || i.src).includes(`/${name}-sm.`) || (i.currentSrc || i.src).includes(`/${name}.`));
+    if (lb && img) { e.preventDefault(); lb.open(img, live); }
+  });
   for (const P of PARTS) {
     if (P.btn) {
       P.btn.addEventListener("click", () => toggle(P));
-      // pointing at a button lights its dot on the model
+      // pointing at a chip lights its dot on the model
       const hl = (on) => () => { if (P.dot) P.dot.classList.toggle("is-hl", on); };
       for (const [ev, on] of [["pointerenter", true], ["pointerleave", false], ["focus", true], ["blur", false]]) P.btn.addEventListener(ev, hl(on));
     }
     if (P.dot) P.dot.addEventListener("click", () => { if (moved <= 6) toggle(P); });   // a drag that began on a dot is an orbit
   }
 
-  // ---------- drag to orbit (yaw + a small pitch range), inertia on release
-  let drag = null, moved = 0;
+  // ---------- reset + zoom buttons
+  const tReset = $q(".tw-reset"), tIn = $q(".tw-zin"), tOut = $q(".tw-zout");
+  function syncTools() {
+    const changed = turned || order.length > 0 || Math.abs(goal.zoom - 1) > 0.01;
+    if (tReset && tReset.hidden === changed) {
+      // keep focus somewhere sensible when the focused reset button goes away
+      if (!changed && document.activeElement === tReset) stage.focus({ preventScroll: true });
+      tReset.hidden = !changed;
+    }
+    const [lo, hi] = zLim();
+    if (tIn) tIn.disabled = goal.zoom <= lo + 1e-3;
+    if (tOut) tOut.disabled = goal.zoom >= hi - 1e-3;
+  }
+  function resetView() {
+    if (!S.ready) return;
+    for (const P of PARTS) { P.want = 0; P.frozen = false; }
+    order.length = 0; free(); goal.zoom = 1;
+    goal.az = cam.az + wrap180(FREE[0] - cam.az);
+    turned = false; took = false; noAuto = false; vel = 0;
+    lastInput = performance.now(); spin = 0; wake();   // the idle spin comes back after 4 s
+    syncUI();
+  }
+  const zoomBy = (k) => { if (!S.ready) return; setZoom(goal.zoom * k); touched(); hideHint("zoom"); poke(); };
+  if (tReset) tReset.addEventListener("click", resetView);
+  if (tIn) tIn.addEventListener("click", () => zoomBy(1 / TUNE.zoomStep));
+  if (tOut) tOut.addEventListener("click", () => zoomBy(TUNE.zoomStep));
+
+  // ---------- keyboard on the focused stage: ← / → turn 15°, + / − zoom, 0 resets
+  stage.addEventListener("keydown", (e) => {
+    if (e.target !== stage || !S.ready || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key;
+    if (k === "ArrowLeft" || k === "ArrowRight") { const d = k === "ArrowLeft" ? -15 : 15; goal.az += d; turned = true; touched(); poke(); syncTools(); }
+    else if (k === "+" || k === "=") zoomBy(1 / TUNE.zoomStep);
+    else if (k === "-" || k === "_") zoomBy(TUNE.zoomStep);
+    else if (k === "0") resetView();
+    else return;
+    e.preventDefault();
+  });
+
+  // ---------- drag to orbit (yaw + a small pitch range), inertia on release; two fingers pinch to zoom
+  let drag = null, moved = 0, pinch = null;
+  const ptrs = new Map();
   const lenis = () => (window.__motion && window.__motion.lenis) || null;
   const poke = () => { lastInput = performance.now(); spin = 0; wake(); };
+  const gap = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
   const down = (e) => {
     if (e.button !== 0) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    if (S.ready) touched();
+    if (ptrs.size === 2) {                                   // second finger: the orbit stops, the pinch starts
+      pinch = { d0: gap(), z0: goal.zoom }; drag = null; moved = 99; vel = 0;
+      root.classList.remove("is-drag"); hideHint("zoom");
+      return;
+    }
+    if (ptrs.size > 2) return;
     drag = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; vel = 0;
     if (e.currentTarget === canvas) root.classList.add("is-drag");
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
     const l = lenis(); if (l) l.stop();
     poke();
   };
   const move = (e) => {
+    const p = ptrs.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (pinch) { if (ptrs.size >= 2 && S.ready) { setZoom(pinch.z0 * (pinch.d0 / gap())); turned = true; poke(); } return; }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now(), dt = Math.max(1, now - drag.t) / 1000;
     moved += Math.abs(dx) + Math.abs(dy);
@@ -531,22 +694,49 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     cam.el = goal.el = el;
     vel = vel * 0.6 + (dAz / dt) * 0.4;
     drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
-    if (moved > 6) root.classList.add("is-drag");
+    if (moved > 6) { root.classList.add("is-drag"); if (S.ready && !turned) { turned = true; syncTools(); } }
     poke();
   };
-  const endDrag = () => {
-    if (!drag) return;
+  const endDrag = (e) => {
+    if (e && e.pointerId !== undefined) ptrs.delete(e.pointerId);
+    if (pinch && ptrs.size < 2) pinch = null;
+    if (!drag) { if (ptrs.size === 0) { const l = lenis(); if (l) l.start(); } return; }
     if (performance.now() - drag.t > 80) vel = 0;           // held still before letting go: no throw
     vel = Math.max(-360, Math.min(360, vel));
+    const rotated = moved > 6;
     drag = null; root.classList.remove("is-drag");
     const l = lenis(); if (l) l.start();
     poke();
+    if (rotated) setTimeout(() => showHint("zoom"), 700);   // the zoom hint only after the first rotation
   };
   for (const el of [canvas, ...dots]) {
     el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", endDrag); el.addEventListener("pointercancel", endDrag);
     el.addEventListener("lostpointercapture", endDrag);
   }
+  // two fingers on the stage never scroll or zoom the page (one finger still scrolls: touch-action pan-y)
+  stage.addEventListener("touchmove", (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+  // Safari: trackpad pinch (macOS) and the iOS page-zoom gesture arrive as gesture* events
+  let g0 = 1;
+  stage.addEventListener("gesturestart", (e) => { e.preventDefault(); g0 = goal.zoom; });
+  stage.addEventListener("gesturechange", (e) => {
+    e.preventDefault();
+    if (!pinch && S.ready && e.scale > 0) { setZoom(g0 / e.scale); turned = true; touched(); hideHint("zoom"); poke(); }   // iOS: the pointer pinch already zooms
+  });
+  stage.addEventListener("gestureend", (e) => e.preventDefault());
+  // desktop: Ctrl/⌘ + wheel and trackpad pinch (a wheel event with ctrlKey) zoom; a plain wheel always scrolls the page
+  let wheelT = 0;
+  stage.addEventListener("wheel", (e) => {
+    if (!S.ready) return;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      e.lenisStopPropagation = true;                       // Lenis skips events marked like this
+      stage.setAttribute("data-lenis-prevent", "");         // and any node with this attribute
+      clearTimeout(wheelT); wheelT = setTimeout(() => stage.removeAttribute("data-lenis-prevent"), 300);
+      const dy = Math.max(-25, Math.min(25, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+      setZoom(goal.zoom * Math.exp(dy * 0.01)); turned = true; touched(); hideHint("zoom"); poke();
+    } else if (took && fine) showHint("wheel");              // maps-style: how to zoom, once
+  }, { passive: false });
 
   // tap on a part toggles it
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -563,6 +753,42 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     }
     if (best) toggle(best.P);
   });
+
+  // ---------- one-time hints (per visit) and the rotation nudge
+  const hint = $q(".tw-hint"), hintT = hint && hint.querySelector(".tw-hint-t");
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || "") || /Mac OS/.test(navigator.userAgent);
+  const HINTS = {
+    rotate: [fine ? "Потяните, чтобы повернуть" : "Проведите пальцем, чтобы повернуть", 6000],
+    zoom: [!fine ? "Двумя пальцами — приблизить" : mac ? "Щипок на тачпаде или Ctrl + колесо — приблизить" : "Ctrl + колесо — приблизить", 3000],
+    wheel: [mac ? "Щипок на тачпаде или Ctrl + колесо — приблизить" : "Ctrl + колесо — приблизить", 2000],
+  };
+  let hintOn = null, hintTimer = 0;
+  const seen = (k) => { try { return sessionStorage.getItem("tw-hint-" + k) === "1"; } catch { return false; } };
+  const mark = (k) => { try { sessionStorage.setItem("tw-hint-" + k, "1"); } catch {} };
+  function showHint(k) {
+    if (!hint || !S.ready || openId || seen(k) || hintOn) return;
+    mark(k);
+    hintOn = k; hintT.textContent = HINTS[k][0];
+    hint.classList.toggle("is-zoom", k !== "rotate");
+    root.classList.add("is-hint");
+    clearTimeout(hintTimer); hintTimer = setTimeout(() => hideHint(k), HINTS[k][1]);
+  }
+  function hideHint(k) {
+    if (!hintOn || (k && hintOn !== k && !(k === "zoom" && hintOn === "wheel"))) return;
+    hintOn = null; clearTimeout(hintTimer); root.classList.remove("is-hint");
+  }
+  // the first time the stage is 60% in view with the model in: the rotate hint, and the trailer turns ~25° and back
+  let inView = false, nudge = null;
+  function maybeHint() {
+    if (!inView || !S.ready || openId || seen("rotate") || took) return;
+    showHint("rotate");
+    if (!reduce && !took) nudge = { t0: performance.now(), off: 0 };
+  }
+  function nudgeStop() { if (nudge) { cam.az += nudge.off; goal.az += nudge.off; nudge = null; } }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((es) => { const e = es[es.length - 1]; inView = e.intersectionRatio >= 0.6; maybeHint(); }, { threshold: [0, 0.6, 1] }).observe(stage);
+  }
+  for (const b of btns) b.addEventListener("click", () => hideHint());
 
   // ---------- render only while the stage is on screen and the tab is visible
   let onScreen = false, running = false;
@@ -584,9 +810,10 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
   function resize() {
     W = stage.clientWidth || 1; H = stage.clientHeight || 1;
     renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
-    // wide: 0.92 (part shots as tuned); narrower: keep the horizontal extent; portrait (phones) a little closer,
-    // so the default view fills ~70% of the stage width and no turn of the idle spin clips it
-    fit = Math.max(0.92, (camera.aspect < 1 ? 1.27 : 1.35) / camera.aspect);
+    // wide: fitWide (part shots as tuned); narrower: keep the horizontal extent; portrait (phones) pulled in
+    // (TUNE.fitPortrait) so the default view fills ~75–80% of the stage width and no turn of the idle spin clips it
+    fit = Math.max(TUNE.fitWide, (camera.aspect < 1 ? TUNE.fitPortrait : TUNE.fitAspect) / camera.aspect);
+    if (S.ready) setZoom(goal.zoom);
     wake();
   }
   if ("ResizeObserver" in window) new ResizeObserver(resize).observe(stage); else addEventListener("resize", resize);
@@ -610,7 +837,7 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     });
     return e;
   };
-  window.__trailer = { stats, cam, goal, parts: PARTS, extent };
+  window.__trailer = { stats, cam, goal, parts: PARTS, extent, get fit() { return fit; }, get size() { return S.size; }, get took() { return took; }, get open() { return order.map((P) => P.id); } };
   let wasIdle = false;
   function frame() {
     const t0 = performance.now();
@@ -623,16 +850,23 @@ async function run(THREE, GLTFLoader, RoomEnvironment, MeshoptDecoder, ui) {
     if (!drag && Math.abs(vel) > 0.5) { goal.az += vel * dt; cam.az += vel * dt; vel *= Math.exp(-dt * 5); } else if (!drag) vel = 0;
     const idle = t0 - lastInput > 4000;
     if (idle !== wasIdle) { wasIdle = idle; root.classList.toggle("is-idle", idle); }
-    if (!reduce && !noAuto && !drag && idle && order.length === 0) {
+    // idle spin: not while a part holds the camera, not once the visitor has touched the model, not while zoomed
+    if (!reduce && !noAuto && !took && !drag && idle && order.length === 0 && Math.abs(goal.zoom - 1) < 0.01) {
       spin = Math.min(1, spin + dt * 0.5);
       goal.az += dt * 7 * spin; cam.az += dt * 7 * spin;
     }
-    if (order.length === 0) goal.dist = FREE[2];
-    const kE = 1 - Math.exp(-dt * 3.2);
+    const kE = 1 - Math.exp(-dt * 3.2), kZ = 1 - Math.exp(-dt * (pinch ? 14 : 6));
     for (const k of ["az", "el", "dist", "lift", "zoff"]) cam[k] += (goal[k] - cam[k]) * kE;
+    cam.zoom += (goal.zoom - cam.zoom) * kZ;
+    // the one-time nudge: one way and back (an offset on top of the azimuth, folded in if the visitor grabs it)
+    if (nudge) {
+      const q = (t0 - nudge.t0) / 1000 / TUNE.nudge[1];
+      nudge.off = q >= 1 ? 0 : TUNE.nudge[0] * Math.sin(Math.PI * ease0(clamp01(q)));
+      if (q >= 1) nudge = null;
+    }
 
-    const a = THREE.MathUtils.degToRad(cam.az), e = THREE.MathUtils.degToRad(cam.el);
-    const d = S.size * cam.dist * fit, tgt = tmp.copy(S.center); tgt.y *= 0.82 + cam.lift; tgt.z += S.size * cam.zoff;
+    const a = THREE.MathUtils.degToRad(cam.az + (nudge ? nudge.off : 0)), e = THREE.MathUtils.degToRad(cam.el);
+    const d = S.size * cam.dist * cam.zoom * fit, tgt = tmp.copy(S.center); tgt.y *= 0.82 + cam.lift; tgt.z += S.size * cam.zoff;
     camera.position.set(tgt.x + d * Math.cos(e) * Math.sin(a), tgt.y + d * Math.sin(e), tgt.z + d * Math.cos(e) * Math.cos(a));
     camera.lookAt(tgt);
     scene.fog.near = d + 1.7; scene.fog.far = d + 10.7;

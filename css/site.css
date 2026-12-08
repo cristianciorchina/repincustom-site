@@ -92,30 +92,37 @@ figcaption b{display:block;margin-bottom:2px;font:500 11px/1.6 var(--sans);lette
 /* ---------- Pull-quote (his own words, from the Telegram channel) ---------- */
 .pq{margin:0;padding-left:22px;border-left:1px solid var(--brass);display:grid;gap:12px;max-width:26em}
 .pq p{font:400 clamp(18px,1.45vw,22px)/1.5 var(--display);color:var(--ink);text-wrap:pretty}
+.pq-by{font:500 12px/1.4 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.pq-by a{color:var(--brass);text-decoration:none}
+.pq-by a:hover{text-decoration:underline;text-underline-offset:3px}
 .ch-head-q{grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:end;column-gap:clamp(32px,6vw,110px)}
 .ch-head-main{display:grid;gap:22px}
 
 /* ---------- Feature photo (full bleed, Звук) ---------- */
 .feature{margin-top:clamp(44px,7vh,88px)}
-.feature img{width:100%;height:min(88vh,62vw);object-fit:cover}
+.feature img{width:100%;height:min(88vh,62vw);object-fit:cover;object-position:50% 78%}
 .feature figcaption{max-width:1400px;margin-inline:auto;padding-inline:var(--pad)}
 
 /* ---------- Звук: one automatic pinned strip ----------
    Default (no JS, reduced motion, phone): photos flow vertically in a grid.
-   motion.js adds .is-pinned on wide screens and moves the track with vertical scroll. */
+   motion.js adds .is-pinned only on desktop with a mouse/trackpad, the same query as PIN_MQ in motion.js:
+   (min-width:1024px) and (hover:hover) and (pointer:fine). Tablets and phones keep the grid. */
 .strip{margin-top:clamp(40px,6vh,72px)}
 .strip-track{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:clamp(36px,6vh,64px) clamp(18px,2.4vw,40px);max-width:1400px;margin-inline:auto;padding-inline:var(--pad)}
 .strip-track img{width:100%}
-.strip.is-pinned{overflow:hidden}
-.strip.is-pinned .strip-track{display:flex;width:max-content;max-width:none;margin:0;gap:clamp(18px,2.4vw,40px);will-change:transform}
-.strip.is-pinned figure{flex:none}
-.strip.is-pinned .strip-track img{height:min(58vh,520px);width:auto}
-.strip.is-pinned figcaption{width:0;min-width:100%}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .strip.is-pinned{overflow:hidden}
+  .strip.is-pinned .strip-track{display:flex;width:max-content;max-width:none;margin:0;gap:clamp(18px,2.4vw,40px);will-change:transform}
+  .strip.is-pinned figure{flex:none}
+  .strip.is-pinned .strip-track img{height:min(58vh,520px);width:auto}
+  .strip.is-pinned figcaption{width:0;min-width:100%}
+}
 
 /* ---------- Calm sets: one strong image, then an even row ----------
    .row: figures share one height; each figure's flex-grow is its aspect ratio (--r). */
 .set{margin-top:clamp(44px,7vh,88px);display:grid;gap:clamp(40px,6vh,72px)}
 .lead img{width:100%;height:min(80vh,66vw);object-fit:cover}
+@media (min-width:768px){#light .lead{width:min(980px,72%);margin-left:auto}#light .lead img{height:auto;aspect-ratio:4/3}}
 .row{display:flex;gap:clamp(18px,2.4vw,40px);align-items:flex-start}
 .row > figure{flex:var(--r,1) 1 0;min-width:0}
 .row img{width:100%}
@@ -156,12 +163,10 @@ figcaption b{display:block;margin-bottom:2px;font:500 11px/1.6 var(--sans);lette
 
 /* ---------- Trailer (the 3D widget lives in css/trailer.css) ---------- */
 .trailer{padding-top:clamp(110px,16vh,200px)}
-.trailer-intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,6vw,110px);align-items:end}
-.trailer-photo img{width:100%;max-height:78vh;object-fit:cover}
+@media (min-width:1024px){.trailer{padding-top:clamp(72px,10vh,140px)}}   /* the stage's own dark top is the rest of the gap */
 .trailer-gallery{margin-top:clamp(56px,9vh,110px);display:grid;gap:clamp(28px,4vh,48px)}
 .trailer-gallery-lead{color:var(--mute)}
 .tg-lead img{width:100%;max-height:82vh;object-fit:cover}
-.trailer-scene{margin-top:clamp(56px,10vh,120px)}
 
 /* ---------- Workshop row + thanks (#thanks) ---------- */
 .thanks{padding-top:clamp(110px,16vh,200px)}
@@ -173,6 +178,7 @@ figcaption b{display:block;margin-bottom:2px;font:500 11px/1.6 var(--sans);lette
 .shop-line::before{content:"";position:absolute;left:0;top:0;width:64px;height:1px;background:var(--brass)}
 .shop-in h2{font-size:clamp(27px,3.45vw,51px)}
 .thanks-in{margin-top:clamp(96px,14vh,170px);display:grid;gap:30px}
+.thanks-in > .label{margin-bottom:-8px}   /* sits with «Спасибо» like a chapter numeral */
 .thanks-title{font-size:clamp(27px,4.05vw,62px);line-height:1.1}
 .gift-note{font:400 clamp(19px,1.7vw,25px)/1.55 var(--sans);max-width:34em;text-wrap:pretty}
 .gift-note .sig{display:block;margin-top:18px;font:italic 400 .76em/1.5 var(--sans);color:var(--mute);background:none}
@@ -183,6 +189,8 @@ figcaption b{display:block;margin-bottom:2px;font:500 11px/1.6 var(--sans);lette
 .contacts .btn-main:hover{background:var(--ink)}
 .contacts .city{color:var(--mute);font:500 12px/1.4 var(--sans);letter-spacing:.22em;text-transform:uppercase}
 .foot{margin-top:clamp(110px,16vh,200px);padding-block:28px 36px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font:500 11px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.foot a{display:inline-flex;align-items:center;min-height:44px;margin-block:-14px;color:var(--brass);text-decoration:none}
+.foot a:hover{color:var(--ink)}
 
 /* ---------- Top bar + chapter menu (js/menu.js) ----------
    Phone/tablet: a fixed bar, brand left, «Меню» right; transparent over the hero, solid after it,
@@ -246,7 +254,7 @@ html.menu-open,html.menu-open body{overflow:hidden}
   .scroll-hint{right:max(var(--pad),env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));flex-direction:row}
   .scroll-hint span{writing-mode:horizontal-tb}
   .scroll-hint::after{width:40px;height:1px;background:linear-gradient(90deg,var(--brass),rgba(194,164,107,0))}
-  .lead img,.feature img,.tg-lead img,.trailer-photo img{max-height:80svh}
+  .lead img,.feature img,.tg-lead img{max-height:80svh}
 }
 
 /* ---------- Phone (≤767): one column, full-bleed feature photos, made for the thumb ---------- */
@@ -287,8 +295,8 @@ html.menu-open,html.menu-open body{overflow:hidden}
   .feature,.set{margin-top:36px}
   .feature img{height:auto;aspect-ratio:4/3}
   .set{gap:44px}
-  .set > .lead,.tg-lead,.trailer-photo{margin-inline:calc(-1 * var(--pad))}
-  .set > .lead figcaption,.tg-lead figcaption,.trailer-photo figcaption{padding-inline:var(--pad)}
+  .set > .lead,.tg-lead{margin-inline:calc(-1 * var(--pad))}
+  .set > .lead figcaption,.tg-lead figcaption{padding-inline:var(--pad)}
   .lead img{height:auto;aspect-ratio:4/3}
   .strip{margin-top:44px}
   .strip-track{grid-template-columns:minmax(0,1fr);gap:40px}
@@ -309,18 +317,15 @@ html.menu-open,html.menu-open body{overflow:hidden}
   .ba-frame{--hw:56px}
 
   /* trailer */
-  .trailer-intro{grid-template-columns:minmax(0,1fr);gap:36px}
-  .trailer-photo img{max-height:none;aspect-ratio:4/5}
-  .trailer-scene{margin-top:48px}
   .trailer-gallery{margin-top:48px;gap:40px}
 
-  /* Мастерская: heading and lede, the two photos side by side, the coffee line right under the coffee photo */
-  .shop-in{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-template-areas:"head head" "frame coffee" "frame line";column-gap:12px;row-gap:0}
+  /* Мастерская: heading and lede, the two photos side by side, the coffee line full width under both */
+  .shop-in{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-template-areas:"head head" "frame coffee" "line line";column-gap:12px;row-gap:0}
   .shop-in > .ch-head{margin-bottom:36px}
   .shop-row{display:contents}
   .shop-row > figure:first-child{grid-area:frame}
   .shop-row > figure:last-child{grid-area:coffee}
-  .shop-line{grid-area:line;align-self:start;margin:28px 0 0;padding-top:18px;font-size:18px;line-height:1.36;max-width:none}
+  .shop-line{grid-area:line;align-self:start;margin:32px 0 0;padding-top:18px;font-size:20px;line-height:1.36;max-width:22em}
   .shop-line::before{width:48px}
   .thanks-in{margin-top:88px;gap:24px}
   .gift-note{font-size:19px;line-height:1.6}
@@ -333,3 +338,27 @@ html.menu-open,html.menu-open body{overflow:hidden}
   :root{--pad:16px}
   .row,.row:not(.row-keep),.collage{column-gap:10px}
 }
+
+/* ---------- Lightbox (js/lightbox.js): native <dialog>, the photo fitted to the screen ---------- */
+img.lb-able{cursor:zoom-in}
+.strip.is-pinned img.lb-able{cursor:auto}
+img.lb-able:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
+html.lb-open{overflow:hidden}
+.lb{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(17,18,20,calc(.96 * var(--fade,1)));color:var(--ink);overflow:hidden;touch-action:pinch-zoom;overscroll-behavior:contain}
+.lb::backdrop{background:transparent}
+.lb[open]{display:grid;place-items:center;animation:lb-in .2s ease}
+.lb.is-out{opacity:0;transition:opacity .18s ease}
+@keyframes lb-in{from{opacity:0}}
+.lb-fig{display:grid;justify-items:center;gap:12px;max-width:100%;padding:56px max(var(--pad),env(safe-area-inset-left)) calc(20px + env(safe-area-inset-bottom));cursor:zoom-out}
+.lb-img{width:auto;height:auto;max-width:min(100%,2000px);max-height:calc(100svh - 150px);object-fit:contain}
+.lb-cap{margin:0;max-width:60ch;text-align:center}
+.lb-count{position:absolute;left:max(var(--pad),env(safe-area-inset-left));top:18px;margin:0;font:500 11px/1.4 var(--sans);letter-spacing:.22em;color:var(--brass)}
+.lb-x,.lb-nav{position:absolute;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(194,164,107,.35);border-radius:0;background:rgba(17,18,20,.55);color:var(--ink);cursor:pointer;transition:border-color .25s,background-color .25s}
+.lb-x:hover,.lb-nav:hover,.lb-x:focus-visible,.lb-nav:focus-visible{border-color:var(--brass);background:rgba(194,164,107,.16)}
+.lb-x{top:8px;right:max(8px,env(safe-area-inset-right))}
+.lb-nav{top:50%;margin-top:-22px}
+.lb-prev{left:max(12px,env(safe-area-inset-left))}
+.lb-next{right:max(12px,env(safe-area-inset-right))}
+.lb-nav[hidden]{display:none}
+@media (max-width:767px){.lb-nav{display:none}.lb-fig{padding-inline:0}.lb-cap{padding-inline:var(--pad)}}
+@media (prefers-reduced-motion:reduce){.lb[open]{animation:none}.lb.is-out{transition:none}}

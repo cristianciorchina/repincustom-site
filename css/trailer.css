@@ -1,69 +1,116 @@
-/* Trailer widget (#trailer .tw): a framed 3D stage with three part buttons under it.
-   Hooks set by js/trailer.js: .is-gl (WebGL running), .is-ready (models in),
-   .no-gl (poster fallback), .is-drag (pointer held), .is-idle (no input for a while);
-   on the dots: .is-on (placed and facing us), .is-hl (its button is hovered or focused). */
+/* Trailer widget (#trailer .tw): the chapter head, a borderless 3D stage and the part chips.
+   The stage has no frame: the scene background is the page colour and the floor fades out radially (js/trailer.js).
+   Desktop (>=1024): head + chips left, the stage right, bleeding to the viewport's right edge.
+   Tablet/phone: head, the stage edge to edge, then the chips.
+   Hooks set by js/trailer.js: .is-gl (WebGL running), .is-ready (models in), .no-gl (poster fallback),
+   .is-drag (pointer held), .is-idle (no input for a while), .is-hint (the one-time hint chip is up);
+   on the dots: .is-on (placed and facing us), .is-hl (its chip is hovered or focused). */
 
-.tw{position:relative}
-.tw-stage{position:relative;height:min(760px,calc(100svh - 150px));min-height:420px;overflow:hidden;border:1px solid var(--brass-line);border-radius:4px;background:#111214}
+.tw{position:relative;width:100%;max-width:1400px;margin-inline:auto;padding-inline:max(var(--pad),env(safe-area-inset-left)) max(var(--pad),env(safe-area-inset-right))}
+.tw-stage{position:relative;height:min(760px,70svh);min-height:420px;margin-top:clamp(40px,6vh,64px);margin-inline:calc(-1 * var(--pad));overflow:hidden;background:var(--bg);outline-offset:-2px}
+.tw-stage:focus-visible{outline:1px solid var(--brass)}
 .tw-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;opacity:0;transition:opacity 1s ease}
 .tw.is-drag .tw-canvas{cursor:grabbing}
 .tw.is-ready .tw-canvas{opacity:1}
-.tw-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* the poster's studio floor has hard edges: fade it into the page like the 3D floor */
+.tw-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)}
 .tw.is-gl .tw-poster{display:none}
+
+@media (min-width:1024px){
+  .tw{max-width:none;display:grid;grid-template-columns:minmax(320px,1fr) minmax(0,1.85fr);grid-template-rows:1fr auto auto 1fr;
+    grid-template-areas:". stage" "head stage" "ctrl stage" ". stage";column-gap:clamp(24px,3vw,56px);
+    padding-left:max(var(--pad),calc((100% - 1400px) / 2 + var(--pad)));padding-right:0}
+  .tw-head{grid-area:head}
+  .tw-stage{grid-area:stage;height:min(820px,86svh);margin:0}
+  .tw .tw-ctrl{grid-area:ctrl;margin-top:clamp(32px,5vh,52px)}
+  .tw.no-gl{grid-template-rows:auto auto 1fr;grid-template-areas:"head stage" "ctrl stage" ". stage"}
+  .tw.no-gl .tw-stage{height:auto;min-height:0;aspect-ratio:1600 / 953}
+}
+@media (min-width:1024px) and (max-width:1279px){
+  .tw .tw-btns{gap:6px}
+  .tw .tw-btn{padding:0 12px 0 10px;gap:8px;letter-spacing:.08em}
+}
 
 /* weak device: the poster with one button that starts the 3D scene (js/trailer.js, .is-lite) */
 .tw-show{position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);min-height:56px;padding:0 28px;border:1px solid var(--brass);border-radius:0;background:rgba(17,18,20,.8);color:var(--ink);font:500 12px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;cursor:pointer;transition:background-color .25s,color .25s}
 .tw-show:hover,.tw-show:focus-visible{background:var(--brass);color:var(--bg)}
 
+/* loading line: gone the moment the model is in, before the canvas fades up */
 .tw-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;font:500 11px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--mute);font-variant-numeric:tabular-nums;pointer-events:none;transition:opacity .6s ease}
-.tw:not(.is-gl) .tw-load,.tw.is-ready .tw-load{opacity:0}
+.tw:not(.is-gl) .tw-load{opacity:0}
+.tw.is-ready .tw-load{opacity:0;visibility:hidden;transition:none}
 
-/* hotspots: one pulsing brass dot per part, placed by script over the part's anchor */
+/* hotspots: one pulsing brass dot per part, placed by script over the part's anchor; hidden while that part is open */
 .tw-dot{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:0;background:none;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .35s ease;will-change:transform;touch-action:pan-y}
 .tw-dot::before{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 0 rgba(194,164,107,.6);animation:tw-ping 1.8s infinite}
 .tw-dot::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:1px solid rgba(194,164,107,.55);transition:transform .25s ease,border-color .25s ease}
 .tw-dot.is-hl::after{transform:scale(1.6);border-color:var(--brass)}
 .tw-dot.is-on{opacity:var(--o,1);pointer-events:auto}
-.tw.is-drag .tw-dot{opacity:0}
-.tw-dot[aria-pressed="true"]::before{animation:none;background:var(--ink)}
+.tw.is-drag .tw-dot,.tw-dot.tw-dot[aria-pressed="true"]{opacity:0;pointer-events:none}
 @keyframes tw-ping{70%{box-shadow:0 0 0 12px rgba(194,164,107,0)}100%{box-shadow:0 0 0 0 rgba(194,164,107,0)}}
 
-/* part buttons under the stage: a prompt, then one action per part; each carries the same brass dot as its hotspot */
-.tw-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:16px}
-.tw-ask{margin:0;font:400 15px/1.4 var(--sans);color:var(--mute)}
-.tw-btns{display:flex;flex-wrap:wrap;gap:10px}
-.tw-btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px 0 16px;border:1px solid var(--brass-line);border-radius:0;background:transparent;color:var(--ink);font:500 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;text-align:left;cursor:pointer;transition:background-color .25s,color .25s,border-color .25s}
+/* one-time hint chip (rotate, later zoom): bottom centre of the stage */
+.tw-hint{position:absolute;left:50%;bottom:18px;z-index:2;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);margin:0;padding:10px 16px;background:rgba(17,18,20,.55);color:var(--ink);font:500 11px/1.3 var(--sans);letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,6px);transition:opacity .4s ease,transform .4s ease}
+.tw.is-hint .tw-hint{opacity:1;transform:translate(-50%,0)}
+.tw-hint-i{flex:none;width:34px;height:10px;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 10'%3E%3Cpath d='M1 5h32M5 1 1 5l4 4M29 1l4 4-4 4' fill='none' stroke='%23C2A46B' stroke-width='1.2'/%3E%3C/svg%3E")}
+.tw-hint.is-zoom .tw-hint-i{width:16px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10'%3E%3Cpath d='M8 1v8M4 5h8' fill='none' stroke='%23C2A46B' stroke-width='1.2'/%3E%3C/svg%3E")}
+
+/* reset + zoom: a small square stack (desktop: bottom right; phone: reset alone, top right) */
+.tw-tools{position:absolute;right:clamp(16px,2.4vw,40px);bottom:clamp(16px,3vh,36px);z-index:2;display:flex;flex-direction:column;gap:8px}
+.tw-tool{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(194,164,107,.35);border-radius:0;background:rgba(17,18,20,.55);color:var(--ink);cursor:pointer;transition:background-color .25s,border-color .25s,opacity .25s,visibility .25s}
+.tw-tool:hover:not(:disabled),.tw-tool:focus-visible{border-color:var(--brass);background:rgba(194,164,107,.16)}
+.tw-tool:disabled{opacity:.35;cursor:default}
+.tw-reset[hidden]{display:grid;opacity:0;visibility:hidden;pointer-events:none}
+@media not ((hover:hover) and (pointer:fine)){
+  .tw-zin,.tw-zout{display:none}
+  .tw-tools{top:12px;right:12px;bottom:auto}
+}
+.tw:not(.is-ready) .tw-tools{display:none}
+
+/* «Вживую: …» the real photo of the open part (opens the lightbox) */
+.tw-live{position:absolute;left:clamp(16px,2.4vw,40px);bottom:clamp(16px,3vh,36px);z-index:2;display:flex;align-items:center;gap:12px;padding:6px 14px 6px 6px;background:rgba(17,18,20,.55);border:1px solid rgba(194,164,107,.35);color:var(--ink);text-decoration:none;font:500 11px/1.3 var(--sans);letter-spacing:.2em;text-transform:uppercase;transition:border-color .25s,background-color .25s,opacity .3s}
+.tw-live img{width:64px;height:48px;object-fit:cover}
+.tw-live:hover,.tw-live:focus-visible{border-color:var(--brass);background:rgba(194,164,107,.16)}
+.tw-live[hidden]{display:none}
+.tw.is-hint .tw-live{opacity:0}
+
+/* part chips: a brass micro-label, then three nouns («Откройте: кухню»); open = brass fill and × */
+.tw-ctrl{display:grid;gap:12px;margin-top:16px}
+.tw-ask{margin:0;font:500 11px/1.4 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--brass)}
+.tw-btns{display:flex;flex-wrap:wrap;gap:8px}
+.tw-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 20px 0 16px;border:1px solid var(--brass-line);border-radius:0;background:transparent;color:var(--ink);font:500 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;cursor:pointer;transition:background-color .25s,color .25s,border-color .25s}
 .tw-btn-i{position:relative;flex:none;width:16px;height:16px;border-radius:50%;border:1px solid rgba(194,164,107,.55)}
 .tw-btn-i::before{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--brass)}
 .tw-btn:hover:not(:disabled),.tw-btn:focus-visible{background:rgba(194,164,107,.16);border-color:var(--brass);color:var(--ink)}
 .tw-btn[aria-pressed="true"],.tw-btn[aria-pressed="true"]:hover:not(:disabled){background:#C2A46B;border-color:#C2A46B;color:#111214}
-.tw-btn[aria-pressed="true"] .tw-btn-i{border-color:rgba(17,18,20,.5)}
-.tw-btn[aria-pressed="true"] .tw-btn-i::before{background:#111214}
+.tw-btn[aria-pressed="true"] .tw-btn-i{border:0;border-radius:0}
+.tw-btn[aria-pressed="true"] .tw-btn-i::before,.tw-btn[aria-pressed="true"] .tw-btn-i::after{width:12px;height:1.5px;margin:-.75px 0 0 -6px;border-radius:0;background:#111214;transform:rotate(45deg)}
+.tw-btn[aria-pressed="true"] .tw-btn-i::after{content:"";position:absolute;left:50%;top:50%;transform:rotate(-45deg)}
 .tw-btn:disabled{opacity:.4;cursor:default}
-.tw:not(.is-gl) .tw-ctrl,.tw:not(.is-gl) .tw-dot,.tw:not(.is-gl) .tw-canvas{display:none}
+.tw:not(.is-gl) .tw-ctrl,.tw:not(.is-gl) .tw-dot,.tw:not(.is-gl) .tw-canvas,.tw:not(.is-gl) .tw-hint{display:none}
 
 @media (max-width:767px){
-  /* stage + prompt + buttons fit one screen (with room for the top bar); never taller than ~5:4 */
-  .tw-stage{height:min(calc(100svh - 176px),112vw);min-height:280px}
+  /* head, then the stage edge to edge; stage + chips fit one screen below the top bar */
+  .tw-stage{height:min(calc(100svh - 176px),118vw);min-height:280px;margin-top:28px}
   /* no WebGL2 (poster only, for good): the stage takes the poster's shape */
   .tw.no-gl .tw-stage{height:auto;min-height:0;aspect-ratio:1600 / 953}
   /* weak device before «Показать в 3D»: the stage keeps its 3D size (no jump on the tap); the whole poster
      sits across its middle, top and bottom edges faded into the stage */
-  .tw.is-lite .tw-poster{top:50%;bottom:auto;height:auto;transform:translateY(-50%);-webkit-mask-image:linear-gradient(transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(transparent,#000 16%,#000 84%,transparent)}
+  .tw.is-lite .tw-poster{top:50%;bottom:auto;height:auto;transform:translateY(-50%)}
   .tw-dot::before{width:10px;height:10px;margin:-5px 0 0 -5px}
   .tw-dot::after{width:18px;height:18px;margin:-9px 0 0 -9px}
-  .tw-ctrl{gap:10px}
-  .tw-ask{flex-basis:100%}
-  .tw-btns{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  .tw-btn{min-height:56px;padding:8px 10px;gap:8px;font-size:11px;letter-spacing:.08em}
-  .tw-btn-t,.tw-btn-v,.tw-btn-n{display:block}
+  .tw-ctrl{gap:10px;margin-top:12px}
+  .tw-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .tw-btn{min-height:48px;padding:0 8px;gap:8px;font-size:11px;letter-spacing:.1em}
+  .tw-hint{bottom:12px;padding:9px 12px;gap:10px;letter-spacing:.14em}
+  .tw-live{left:12px;bottom:12px;gap:10px;padding:5px 12px 5px 5px;letter-spacing:.14em}
+  .tw-live img{width:52px;height:40px}
 }
-@media (prefers-reduced-motion:reduce){.tw-dot::before{animation:none}.tw-canvas{transition:none}}
-/* phones on their side: stage and the button row share the short screen */
+@media (prefers-reduced-motion:reduce){.tw-dot::before{animation:none}.tw-canvas,.tw-hint,.tw-tool{transition:none}}
+/* phones on their side: stage and the chip row share the short screen */
 @media (max-height:540px) and (orientation:landscape) and (max-width:1023px){
   .tw-stage{height:calc(100svh - 92px);min-height:200px}
-  .tw-ctrl{flex-wrap:nowrap;margin-top:10px;gap:14px}
-  .tw-ask{font-size:13px;flex:0 1 auto}
-  .tw-btns{flex-wrap:nowrap;gap:8px}
-  .tw-btn{padding:0 12px 0 10px;gap:8px;font-size:11px;letter-spacing:.08em;white-space:nowrap}
+  .tw-ctrl{display:flex;align-items:center;margin-top:10px;gap:14px}
+  .tw-btns{flex-wrap:nowrap}
+  .tw-btn{padding:0 12px 0 10px;gap:8px;font-size:11px;letter-spacing:.08em}
 }
