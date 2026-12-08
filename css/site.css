@@ -244,6 +244,11 @@ html.menu-open,html.menu-open body{overflow:hidden}
   .quiet-text{max-width:40em}
   .collage{margin-top:56px}
 }
+/* portrait phones: iOS Safari's floating bottom bar sits over the last ~80px of a 100svh hero, so on phones
+   the hero is capped at 180vw (a little taller than the 10:16 portrait crop) and its text lands well above the bar */
+@media (max-width:767px) and (orientation:portrait){
+  .hero{height:min(100svh,180vw);min-height:0}
+}
 /* short landscape screens (phones on their side) */
 @media (max-height:540px) and (orientation:landscape) and (max-width:1023px){
   .hero{min-height:0}
