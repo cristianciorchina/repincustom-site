@@ -1,0 +1,335 @@
+/* Repin Custom: a dark gallery.
+   Graphite ground, ivory type, one brass accent for rules, numerals and small labels.
+   Display: Prosto One (400 only, no italic: display text stays upright 400). Body: Inter.
+   Motion hooks (js/motion.js): .rv (fade/rise), .strip.is-pinned (Звук only),
+   .lit > .lit-media (lights on: --dark 0..1). Sliders: .ba-frame --pos (js/compare.js).
+   Content is fully visible without scripts; no manual horizontal rows anywhere. */
+
+/* Self-hosted fonts (OFL), subset to Latin + Cyrillic + the page's punctuation; Inter is variable (400–500). */
+@font-face{font-family:"Prosto One";font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/prosto-one.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:400 500;font-display:swap;src:url(../fonts/inter.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:italic;font-weight:400;font-display:swap;src:url(../fonts/inter-italic.woff2) format("woff2")}
+
+:root{
+  color-scheme:dark;
+  --bg:#111214;
+  --ink:#ECE6DA;
+  --mute:#9A958C;
+  --brass:#C2A46B;
+  --line:rgba(236,230,218,.12);
+  --brass-line:rgba(194,164,107,.55);
+  --pad:clamp(20px,5vw,72px);
+  --display:"Prosto One",system-ui,sans-serif;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.65 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+img{display:block;max-width:100%;height:auto}
+picture{display:contents}   /* AVIF + WebP wrappers lay out exactly like the bare img */
+figure{margin:0}
+h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;text-wrap:balance;hyphens:manual;overflow-wrap:normal}
+p{margin:0}
+ul,ol{margin:0;padding:0;list-style:none}
+a{color:inherit}
+a:focus-visible,button:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
+a,button{touch-action:manipulation}
+[tabindex="-1"]:focus{outline:none}
+::selection{background:var(--brass);color:var(--bg)}
+
+.wrap{width:100%;max-width:1400px;margin-inline:auto;padding-inline:max(var(--pad),env(safe-area-inset-left)) max(var(--pad),env(safe-area-inset-right))}
+
+.label{font:500 12px/1.4 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--brass)}
+
+/* ---------- Hero ---------- */
+.hero{position:relative;height:100vh;height:100svh;min-height:520px;overflow:hidden;display:flex;align-items:flex-end}
+.hero-media{position:absolute;inset:0}
+.hero-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;transform-origin:60% 50%}
+.hero-media .hero-b{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+  .hero-media img{animation:heroZoom 20s ease-in-out infinite alternate}
+  .hero-media .hero-b{animation:heroFade 6.4s ease-in-out infinite,heroZoom 20s ease-in-out infinite alternate}
+}
+/* 6.4 s cycle: A holds ~2.5 s, 0.7 s crossfade, B holds ~2.5 s, 0.7 s back. Drift stays subtle. */
+@keyframes heroZoom{from{transform:scale(1)}to{transform:scale(1.035)}}
+@keyframes heroFade{0%,39%{opacity:0}50%,89%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.hero-media .hero-b{display:none}}
+.hero.is-off .hero-media img{animation-play-state:paused}
+.hero-media::after{content:"";position:absolute;inset:0;z-index:1;background:
+  linear-gradient(90deg,rgba(17,18,20,.82) 0%,rgba(17,18,20,.45) 38%,rgba(17,18,20,0) 66%),
+  linear-gradient(180deg,rgba(17,18,20,.3) 0%,rgba(17,18,20,0) 28%,rgba(17,18,20,0) 50%,rgba(17,18,20,.88) 100%)}
+.hero-text{position:relative;z-index:1;width:100%;max-width:1400px;margin-inline:auto;padding:0 var(--pad) clamp(56px,11vh,120px)}
+.hero h1{font-size:clamp(36px,7.4vw,112px);font-weight:400;line-height:1.02;letter-spacing:.04em;text-transform:uppercase;margin:18px 0 18px}
+.hero-line{font:400 clamp(17px,1.6vw,23px)/1.45 var(--display);color:var(--ink);max-width:26em;text-wrap:balance}
+.scroll-hint{position:absolute;z-index:1;right:var(--pad);bottom:clamp(56px,11vh,120px);display:flex;flex-direction:column;align-items:center;gap:14px;text-decoration:none;color:var(--mute);font:500 11px/1 var(--sans);letter-spacing:.24em;text-transform:uppercase}
+.scroll-hint span{writing-mode:vertical-rl}
+.scroll-hint::after{content:"";width:1px;height:64px;background:linear-gradient(var(--brass),rgba(194,164,107,0))}
+
+/* ---------- Intro ---------- */
+.intro{padding-block:clamp(110px,18vh,220px) clamp(40px,8vh,96px)}
+.intro-in{display:grid;gap:28px}
+.intro-lead{font:400 clamp(21px,2.3vw,34px)/1.4 var(--display);max-width:25em;text-wrap:pretty}
+.intro-sub{color:var(--mute);font-size:17px;max-width:40ch}
+/* «Что мы делаем»: a quiet two-column list, one line per service, a short brass dash before each */
+.what{display:grid;gap:16px;margin-top:8px}
+.what-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;column-gap:clamp(28px,4vw,64px);max-width:880px}
+.what-list li{position:relative;padding:12px 0 12px 26px;border-top:1px solid var(--line);font-size:16px;line-height:1.5;color:var(--ink);text-wrap:pretty}
+.what-list li::before{content:"";position:absolute;left:0;top:calc(12px + .75em);width:12px;height:1px;background:var(--brass)}
+.what-list .what-more{color:var(--brass)}   /* the last line: a quiet brass accent, same size and weight */
+
+/* ---------- Chapter heads ---------- */
+.chapter{padding-top:clamp(110px,16vh,200px)}
+.ch-head{display:grid;gap:22px}
+.num{display:flex;align-items:center;gap:18px;font:400 18px/1 var(--display);color:var(--brass);letter-spacing:.08em}
+.num::after{content:"";width:clamp(56px,8vw,120px);height:1px;background:var(--brass-line)}
+.ch-head h2,.thanks h2{font-size:clamp(27px,4.05vw,62px);line-height:1.1;letter-spacing:-.005em}
+.lede{font-size:clamp(16px,1.3vw,19px);color:var(--mute);max-width:46ch;text-wrap:pretty}
+
+figcaption{margin-top:14px;font-size:14px;line-height:1.5;color:var(--mute)}
+figcaption b{display:block;margin-bottom:2px;font:500 11px/1.6 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--brass)}
+
+/* ---------- Pull-quote (his own words, from the Telegram channel) ---------- */
+.pq{margin:0;padding-left:22px;border-left:1px solid var(--brass);display:grid;gap:12px;max-width:26em}
+.pq p{font:400 clamp(18px,1.45vw,22px)/1.5 var(--display);color:var(--ink);text-wrap:pretty}
+.ch-head-q{grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:end;column-gap:clamp(32px,6vw,110px)}
+.ch-head-main{display:grid;gap:22px}
+
+/* ---------- Feature photo (full bleed, Звук) ---------- */
+.feature{margin-top:clamp(44px,7vh,88px)}
+.feature img{width:100%;height:min(88vh,62vw);object-fit:cover}
+.feature figcaption{max-width:1400px;margin-inline:auto;padding-inline:var(--pad)}
+
+/* ---------- Звук: one automatic pinned strip ----------
+   Default (no JS, reduced motion, phone): photos flow vertically in a grid.
+   motion.js adds .is-pinned on wide screens and moves the track with vertical scroll. */
+.strip{margin-top:clamp(40px,6vh,72px)}
+.strip-track{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:clamp(36px,6vh,64px) clamp(18px,2.4vw,40px);max-width:1400px;margin-inline:auto;padding-inline:var(--pad)}
+.strip-track img{width:100%}
+.strip.is-pinned{overflow:hidden}
+.strip.is-pinned .strip-track{display:flex;width:max-content;max-width:none;margin:0;gap:clamp(18px,2.4vw,40px);will-change:transform}
+.strip.is-pinned figure{flex:none}
+.strip.is-pinned .strip-track img{height:min(58vh,520px);width:auto}
+.strip.is-pinned figcaption{width:0;min-width:100%}
+
+/* ---------- Calm sets: one strong image, then an even row ----------
+   .row: figures share one height; each figure's flex-grow is its aspect ratio (--r). */
+.set{margin-top:clamp(44px,7vh,88px);display:grid;gap:clamp(40px,6vh,72px)}
+.lead img{width:100%;height:min(80vh,66vw);object-fit:cover}
+.row{display:flex;gap:clamp(18px,2.4vw,40px);align-items:flex-start}
+.row > figure{flex:var(--r,1) 1 0;min-width:0}
+.row img{width:100%}
+
+/* ---------- Тишина: the one loose collage (text left, photos right) ---------- */
+.quiet-in{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:clamp(32px,5vw,96px);align-items:start}
+.quiet-text .pq{margin-top:16px}
+.collage{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));column-gap:clamp(14px,1.8vw,28px);margin-top:clamp(8px,4vh,48px)}
+.collage img{width:100%}
+.c-a{grid-column:1 / span 6;grid-row:1}
+.c-b{grid-column:5 / span 4;grid-row:1 / span 2;margin-top:clamp(150px,20vw,300px);z-index:1}
+.c-b img{box-shadow:0 0 0 clamp(8px,1vw,14px) var(--bg)}
+.c-c{grid-column:2 / span 3;grid-row:2;margin-top:clamp(36px,5vh,64px)}
+
+/* lights on (Стелс, Свет): an overlay whose opacity motion.js scrubs via --dark */
+.lit-media{position:relative}
+.lit-media::after{content:"";position:absolute;inset:0;background:#08090a;opacity:var(--dark,0);pointer-events:none}
+.fx-lights .lit-media::after{will-change:opacity}
+
+/* ---------- Before/after sliders (Стекловолокно и карбон) ---------- */
+.ba-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3333fr);gap:clamp(36px,6vh,64px) clamp(18px,2.4vw,40px);align-items:start}
+.ba-frame{position:relative;aspect-ratio:4/3;overflow:hidden;background:#16171a;touch-action:pan-y;cursor:ew-resize;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.ba-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.ba-sq .ba-frame{aspect-ratio:1/1}
+.ba-before{clip-path:inset(0 calc(100% - var(--pos,50%)) 0 0)}
+/* the divider line follows --pos; the round handle (--hw wide) stops at the edges so it is never clipped */
+.ba-frame{--hw:44px}
+.ba-frame::after{content:"";position:absolute;z-index:1;top:0;bottom:0;left:var(--pos,50%);width:1px;margin-left:-.5px;background:var(--ink);box-shadow:0 0 6px rgba(0,0,0,.45);pointer-events:none}
+.ba-handle{position:absolute;z-index:2;top:0;bottom:0;left:clamp(calc(var(--hw) / 2),var(--pos,50%),calc(100% - var(--hw) / 2));width:var(--hw);margin-left:calc(var(--hw) / -2);outline:none;cursor:ew-resize}
+.ba-handle::after{content:"\2039\2009\203A";position:absolute;left:50%;top:50%;width:var(--hw);height:var(--hw);margin:calc(var(--hw) / -2) 0 0 calc(var(--hw) / -2);display:grid;place-items:center;border:1px solid var(--ink);border-radius:50%;background:rgba(17,18,20,.6);color:var(--ink);font:400 20px/1 var(--display);padding-bottom:3px;box-sizing:border-box}
+.ba-handle:focus-visible::after,.ba-frame.is-drag .ba-handle::after{border-color:var(--brass);color:var(--brass)}
+.ba-handle:focus-visible::after{box-shadow:0 0 0 3px rgba(194,164,107,.35)}
+.ba-tag{position:absolute;z-index:1;top:14px;padding:6px 10px;background:rgba(17,18,20,.62);font:500 11px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--ink);pointer-events:none;transition:opacity .3s ease}
+.ba-frame.is-l0 .ba-tag-l,.ba-frame.is-r0 .ba-tag-r{opacity:0}
+.ba-tag-l{left:14px}
+.ba-tag-r{right:14px}
+.set > .row-keep{max-width:900px}
+
+/* ---------- Trailer (the 3D widget lives in css/trailer.css) ---------- */
+.trailer{padding-top:clamp(110px,16vh,200px)}
+.trailer-intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,6vw,110px);align-items:end}
+.trailer-photo img{width:100%;max-height:78vh;object-fit:cover}
+.trailer-gallery{margin-top:clamp(56px,9vh,110px);display:grid;gap:clamp(28px,4vh,48px)}
+.trailer-gallery-lead{color:var(--mute)}
+.tg-lead img{width:100%;max-height:82vh;object-fit:cover}
+.trailer-scene{margin-top:clamp(56px,10vh,120px)}
+
+/* ---------- Workshop row + thanks (#thanks) ---------- */
+.thanks{padding-top:clamp(110px,16vh,200px)}
+/* Мастерская: heading and the coffee line on the left (the line bottom-aligned with the photos), two photos right */
+.shop-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto 1fr;grid-template-areas:"head photos" "line photos";column-gap:clamp(32px,5vw,96px);align-items:start}
+.shop-in > .ch-head{grid-area:head}
+.shop-row{grid-area:photos}
+.shop-line{grid-area:line;align-self:end;position:relative;margin:40px 0 var(--cap-h,56px);padding-top:24px;max-width:15em;font:400 clamp(24px,2.2vw,32px)/1.32 var(--display);color:var(--ink);text-wrap:balance}
+.shop-line::before{content:"";position:absolute;left:0;top:0;width:64px;height:1px;background:var(--brass)}
+.shop-in h2{font-size:clamp(27px,3.45vw,51px)}
+.thanks-in{margin-top:clamp(96px,14vh,170px);display:grid;gap:30px}
+.thanks-title{font-size:clamp(27px,4.05vw,62px);line-height:1.1}
+.gift-note{font:400 clamp(19px,1.7vw,25px)/1.55 var(--sans);max-width:34em;text-wrap:pretty}
+.gift-note .sig{display:block;margin-top:18px;font:italic 400 .76em/1.5 var(--sans);color:var(--mute);background:none}
+.thanks .pq{margin-top:22px}
+.contacts{margin-top:clamp(28px,5vh,56px);display:grid;gap:18px;max-width:640px}
+.contacts .btn-main{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;padding:22px 26px;background:var(--brass);color:var(--bg);text-decoration:none;font:500 15px/1.3 var(--sans);letter-spacing:.04em;transition:background-color .3s}
+.contacts .btn-main span{font:400 14px/1.4 var(--sans);color:rgba(17,18,20,.76)}
+.contacts .btn-main:hover{background:var(--ink)}
+.contacts .city{color:var(--mute);font:500 12px/1.4 var(--sans);letter-spacing:.22em;text-transform:uppercase}
+.foot{margin-top:clamp(110px,16vh,200px);padding-block:28px 36px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font:500 11px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+
+/* ---------- Top bar + chapter menu (js/menu.js) ----------
+   Phone/tablet: a fixed bar, brand left, «Меню» right; transparent over the hero, solid after it,
+   hidden while scrolling down. Desktop: only a small «Меню» top right. */
+.topbar{position:fixed;z-index:50;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) max(calc(var(--pad) - 12px),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left));border-bottom:1px solid transparent;pointer-events:none;transition:transform .35s ease,background-color .35s ease,border-color .35s ease}
+.topbar > *{pointer-events:auto}
+.topbar.is-solid{background:rgba(17,18,20,.92);border-bottom-color:var(--line)}
+.topbar.is-hidden{transform:translateY(-101%)}
+.tb-brand{display:inline-flex;align-items:center;min-height:48px;font:400 17px/1 var(--display);letter-spacing:.01em;color:var(--ink);text-decoration:none}
+.tb-menu{display:inline-flex;align-items:center;gap:12px;min-height:48px;min-width:48px;padding:0 12px;border:0;background:none;color:var(--ink);font:500 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .3s}
+.tb-burger{flex:none;width:22px;height:9px;border-block:1px solid var(--brass)}
+@media (min-width:1024px){
+  .topbar{left:auto;height:auto;padding:18px calc(var(--pad) - 14px) 0 0;background:none !important;border:0}
+  .tb-brand{display:none}
+  .tb-menu{padding:0 14px}
+  .topbar.is-solid .tb-menu{background:rgba(17,18,20,.78)}
+  .tb-menu:hover{color:var(--brass)}
+  .topbar.is-hidden{transform:none}   /* the desktop chip stays put */
+}
+
+.menu{position:fixed;inset:0;z-index:60;background:var(--bg);opacity:0;transition:opacity .3s ease}
+.menu:not(.is-open){pointer-events:none}   /* a closing sheet lets taps through at once */
+.menu[hidden]{display:none}
+.menu.is-open{opacity:1}
+.menu-in{height:100%;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:env(safe-area-inset-top) max(var(--pad),env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left));transform:translateY(14px);transition:transform .35s ease}
+.menu.is-open .menu-in{transform:none}
+.menu-top{display:flex;align-items:center;justify-content:space-between;min-height:56px;margin-right:-12px}
+.menu-brand{font:400 17px/1 var(--display);color:var(--ink)}
+.menu-close{position:relative;width:48px;height:48px;padding:0;border:0;background:none;cursor:pointer}
+.menu-close::before,.menu-close::after{content:"";position:absolute;left:13px;top:50%;width:22px;height:1px;background:var(--ink);transform:rotate(45deg)}
+.menu-close::after{transform:rotate(-45deg)}
+.menu-nav{margin-block:auto;padding-block:24px 32px}
+.menu-list a{display:grid;grid-template-columns:3em minmax(0,1fr);align-items:baseline;min-height:56px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.menu-list li:first-child a{border-top:1px solid var(--line)}
+.menu-list .mn{font:400 14px/1 var(--display);letter-spacing:.08em;color:var(--brass)}
+.menu-list .mt{font:400 clamp(22px,6.2vw,34px)/1.2 var(--display);color:var(--ink);transition:color .25s}
+.menu-list a:hover .mt,.menu-list a:focus-visible .mt{color:var(--brass)}
+.menu-tg{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;min-height:64px;padding:16px 22px;background:var(--brass);color:var(--bg);text-decoration:none;font:500 15px/1.3 var(--sans);letter-spacing:.04em}
+.menu-tg span{font:400 14px/1.4 var(--sans);color:rgba(17,18,20,.76)}
+@media (min-width:768px){.menu-nav,.menu-tg{width:100%;max-width:720px;margin-inline:auto}.menu-nav{margin-block:auto}}
+@media (max-height:500px) and (orientation:landscape){.menu-list{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}.menu-list li:nth-child(2) a{border-top:1px solid var(--line)}.menu-list a{min-height:48px;padding:10px 0}.menu-list .mt{font-size:19px}.menu-nav{padding-block:12px 20px}}
+@media (prefers-reduced-motion:reduce){.topbar,.menu,.menu-in{transition:none}}
+html.menu-open,html.menu-open body{overflow:hidden}
+
+/* ---------- Tablet (768–1023): between the two ---------- */
+@media (max-width:1023px){
+  .row:not(.row-keep){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 18px}
+  .row:not(.row-keep) > .w{grid-column:1 / -1}
+  .row img{max-height:85svh;object-fit:cover}
+  .quiet-in{grid-template-columns:minmax(0,1fr)}
+  .quiet-text{max-width:40em}
+  .collage{margin-top:56px}
+}
+/* short landscape screens (phones on their side) */
+@media (max-height:540px) and (orientation:landscape) and (max-width:1023px){
+  .hero{min-height:0}
+  .hero-text{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+  .hero .label{display:none}
+  .hero h1{font-size:clamp(34px,12svh,56px);margin:0 0 10px}
+  .hero-line{font-size:16px}
+  .scroll-hint{right:max(var(--pad),env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));flex-direction:row}
+  .scroll-hint span{writing-mode:horizontal-tb}
+  .scroll-hint::after{width:40px;height:1px;background:linear-gradient(90deg,var(--brass),rgba(194,164,107,0))}
+  .lead img,.feature img,.tg-lead img,.trailer-photo img{max-height:80svh}
+}
+
+/* ---------- Phone (≤767): one column, full-bleed feature photos, made for the thumb ---------- */
+@media (max-width:767px){
+  :root{--pad:18px}
+  body{font-size:17px}
+
+  /* hero: one screen, portrait crops (picture/source), text on a dark foot */
+  .hero{min-height:0}
+  .hero-media .hero-a{object-position:56% 50%}
+  .hero-media .hero-b{object-position:66% 50%}
+  .hero-media::after{background:linear-gradient(180deg,rgba(17,18,20,.6) 0%,rgba(17,18,20,0) 16%,rgba(17,18,20,0) 40%,rgba(17,18,20,.72) 62%,rgba(17,18,20,.94) 84%,#111214 100%)}
+  .hero-text{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .hero h1{font-size:9vw;margin:14px 0 12px;white-space:nowrap}
+  .hero-line{font-size:17px}
+  .scroll-hint{right:auto;left:max(var(--pad),env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));min-height:48px;padding-block:10px;flex-direction:row}
+  .scroll-hint span{writing-mode:horizontal-tb}
+  .scroll-hint::after{width:48px;height:1px;background:linear-gradient(90deg,var(--brass),rgba(194,164,107,0))}
+
+  /* rhythm: denser chapters */
+  .intro{padding-block:80px 8px}
+  .intro-in{gap:20px}
+  .intro-lead{font-size:21px;line-height:1.45}
+  .intro-sub{font-size:17px}
+  .chapter,.trailer,.thanks{padding-top:88px}
+  .ch-head{gap:16px}
+  .ch-head-main{gap:16px}
+  .ch-head h2,.thanks h2,.shop-in h2{font-size:min(7.3vw,31px);line-height:1.12}
+  .what{margin-top:4px}
+  .what-list{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-flow:row}
+  .num{font-size:16px}
+  .lede{font-size:17px;line-height:1.6;max-width:38ch}
+  .pq{padding-left:18px}
+  .pq p{font-size:18px}
+  figcaption{margin-top:10px}
+
+  /* photos: one column; feature photos edge to edge; only portrait pairs sit 2-up */
+  .feature,.set{margin-top:36px}
+  .feature img{height:auto;aspect-ratio:4/3}
+  .set{gap:44px}
+  .set > .lead,.tg-lead,.trailer-photo{margin-inline:calc(-1 * var(--pad))}
+  .set > .lead figcaption,.tg-lead figcaption,.trailer-photo figcaption{padding-inline:var(--pad)}
+  .lead img{height:auto;aspect-ratio:4/3}
+  .strip{margin-top:44px}
+  .strip-track{grid-template-columns:minmax(0,1fr);gap:40px}
+  .ch-head-q{grid-template-columns:minmax(0,1fr);row-gap:24px}
+  .row,.row:not(.row-keep){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 12px}
+  .row > figure:not(.pt){grid-column:1 / -1}
+  .row img{max-height:none}
+  .tall img{aspect-ratio:4/5;object-fit:cover}
+
+  /* Тишина: text first, then a tidy stack (wide photo, then the two portraits side by side) */
+  .collage{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 12px;margin-top:40px}
+  .c-a{grid-column:1 / -1;grid-row:auto}
+  .c-b,.c-c{grid-column:auto;grid-row:auto;margin-top:0}
+  .c-b img{box-shadow:none}
+
+  /* sliders: a bigger handle for the thumb */
+  .ba-pair{grid-template-columns:minmax(0,1fr);gap:40px}
+  .ba-frame{--hw:56px}
+
+  /* trailer */
+  .trailer-intro{grid-template-columns:minmax(0,1fr);gap:36px}
+  .trailer-photo img{max-height:none;aspect-ratio:4/5}
+  .trailer-scene{margin-top:48px}
+  .trailer-gallery{margin-top:48px;gap:40px}
+
+  /* Мастерская: heading and lede, the two photos side by side, the coffee line right under the coffee photo */
+  .shop-in{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-template-areas:"head head" "frame coffee" "frame line";column-gap:12px;row-gap:0}
+  .shop-in > .ch-head{margin-bottom:36px}
+  .shop-row{display:contents}
+  .shop-row > figure:first-child{grid-area:frame}
+  .shop-row > figure:last-child{grid-area:coffee}
+  .shop-line{grid-area:line;align-self:start;margin:28px 0 0;padding-top:18px;font-size:18px;line-height:1.36;max-width:none}
+  .shop-line::before{width:48px}
+  .thanks-in{margin-top:88px;gap:24px}
+  .gift-note{font-size:19px;line-height:1.6}
+  .contacts{margin-top:20px;gap:16px}
+  .contacts .btn-main{min-height:68px;align-items:center;padding:18px 22px;font-size:16px}
+  .foot{margin-top:88px;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+}
+/* narrow phones (360): a little less margin so portrait pairs stay ~160 px wide */
+@media (max-width:374px){
+  :root{--pad:16px}
+  .row,.row:not(.row-keep),.collage{column-gap:10px}
+}
